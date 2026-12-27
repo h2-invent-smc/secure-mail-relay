@@ -144,6 +144,12 @@ dann keine andere Adresse eintragen. Erst verteilen, wenn die Clients
 Version 5 kennen; ältere lehnen die ganze Config ab. Die Hosts von Meetling
 und dessen Anmeldung (SSO) gehören in `allowed_hosts`.
 
+SIP-Zugang für das Telefon vorgeben: `"version": 6` und
+`"sip": {"server": "sip.example.org", "username": "200", "password": "…"}`
+(alle Felder in `PROTOCOL.md`). Der Nutzer kann ihn im Client nicht ändern.
+Das Telefon verbindet sich über UDP direkt mit dem Anbieter, nicht durch den
+Relay. Auch hier gilt: erst verteilen, wenn die Clients Version 6 kennen.
+
 #### Verschlüsselt ablegen (empfohlen, `smc-config.v4`)
 
 Die Config wird mit einem Schlüssel verschlüsselt, der aus dem Token des
@@ -207,7 +213,7 @@ abzuholen) und den Umfang eintragen:
 ```
 
 - `managed`: Der Client löscht die vom Relay bereitgestellten Mail- und
-  DAV-Konten.
+  DAV-Konten sowie die Vorgaben für Meetling und Telefon.
 - `all`: Der Client löscht alle Konten und den Tresor mit allen lokalen
   Daten und startet bei der Einrichtung.
 
