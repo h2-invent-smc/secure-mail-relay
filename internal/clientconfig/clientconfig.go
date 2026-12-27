@@ -37,6 +37,11 @@ const AliasVersion = 3
 // erhalten, das sie ablehnen.
 const MeetlingVersion = 5
 
+// SIPVersion ist die Schema-Version mit SIP-Zugang für das Telefon
+// (smc-config.v6): wie Version 5 plus optionales Feld "sip". Ältere
+// Versionen dürfen es nicht enthalten.
+const SIPVersion = 6
+
 // maxAliases ist die Höchstzahl der Aliase je Account.
 const maxAliases = 20
 
@@ -96,7 +101,7 @@ type Account struct {
 	Password string `json:"password"`
 	IMAP     Server `json:"imap"`
 	SMTP     Server `json:"smtp"`
-	// Aliases: weitere Absenderadressen dieses Kontos (nur Version 3).
+	// Aliases: weitere Absenderadressen dieses Kontos (ab Version 3).
 	Aliases []Alias `json:"aliases,omitempty"`
 }
 
@@ -120,8 +125,25 @@ type Config struct {
 	Version  int       `json:"version"`
 	Accounts []Account `json:"accounts"`
 	Dav      []Dav     `json:"dav"`
-	// Meetling: vorgegebene Installation (nur Version 5).
+	// Meetling: vorgegebene Installation (ab Version 5).
 	Meetling *Meetling `json:"meetling,omitempty"`
+	// SIP: Zugang für das Telefon (ab Version 6).
+	SIP *SIP `json:"sip,omitempty"`
+}
+
+// SIP ist der Zugang beim SIP-Anbieter. Der Client telefoniert direkt über
+// UDP mit ihm, nicht durch den Relay.
+type SIP struct {
+	Server string `json:"server"`
+	// Port: nil bedeutet 5060.
+	Port *int `json:"port,omitempty"`
+	// Domain: nur, wenn sie vom Server abweicht.
+	Domain   string `json:"domain,omitempty"`
+	Username string `json:"username"`
+	// AuthUsername: nur, wenn er vom Benutzernamen abweicht.
+	AuthUsername string `json:"auth_username,omitempty"`
+	Password     string `json:"password"`
+	DisplayName  string `json:"display_name,omitempty"`
 }
 
 // Meetling gibt die Installation für Konferenzen vor. Der Client lässt dann
@@ -186,19 +208,29 @@ func Load(path string) (*Config, []byte, error) {
 
 // Validate prüft alle Felder.
 func (c *Config) Validate() error {
-	if c.Version != Version && c.Version != AliasVersion && c.Version != MeetlingVersion {
-		return fmt.Errorf("version muss %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion)
+	switch c.Version {
+	case Version, AliasVersion, MeetlingVersion, SIPVersion:
+	default:
+		return fmt.Errorf("version muss %d, %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion, SIPVersion)
 	}
 	if c.Meetling != nil {
-		if c.Version != MeetlingVersion {
+		if c.Version < MeetlingVersion {
 			return fmt.Errorf("meetling: nur ab version %d", MeetlingVersion)
 		}
 		if err := meetlingURL(c.Meetling.URL); err != nil {
 			return fmt.Errorf("meetling.url: %w", err)
 		}
 	}
-	if len(c.Accounts) == 0 && len(c.Dav) == 0 && c.Meetling == nil {
-		return errors.New("weder accounts noch dav noch meetling angegeben")
+	if c.SIP != nil {
+		if c.Version < SIPVersion {
+			return fmt.Errorf("sip: nur ab version %d", SIPVersion)
+		}
+		if err := sip(c.SIP); err != nil {
+			return fmt.Errorf("sip.%w", err)
+		}
+	}
+	if len(c.Accounts) == 0 && len(c.Dav) == 0 && c.Meetling == nil && c.SIP == nil {
+		return errors.New("weder accounts noch dav noch meetling noch sip angegeben")
 	}
 	if len(c.Accounts) > maxEntries || len(c.Dav) > maxEntries {
 		return fmt.Errorf("höchstens %d accounts und %d dav", maxEntries, maxEntries)
@@ -257,7 +289,7 @@ func aliases(version int, a Account) error {
 	if a.Aliases == nil {
 		return nil
 	}
-	if version != AliasVersion && version != MeetlingVersion {
+	if version < AliasVersion {
 		return fmt.Errorf("nur ab version %d", AliasVersion)
 	}
 	if len(a.Aliases) > maxAliases {
@@ -394,4 +426,60 @@ func meetlingURL(s string) error {
 		return errors.New("ohne Abfrage, Fragment und Leerzeichen")
 	}
 	return nil
+}
+
+// sip prüft den Zugang nach denselben Regeln wie der Client.
+func sip(s *SIP) error {
+	if err := hostname(s.Server); err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+	if strings.Contains(s.Server+s.Domain, ":") {
+		return errors.New("server: IPv6-Adressen kennt der Client nicht")
+	}
+	if s.Port != nil && (*s.Port < 1 || *s.Port > 65535) {
+		return errors.New("port: ungültiger port")
+	}
+	if s.Domain != "" {
+		if err := hostname(s.Domain); err != nil {
+			return fmt.Errorf("domain: %w", err)
+		}
+	}
+	if err := sipUser(s.Username); err != nil {
+		return fmt.Errorf("username: %w", err)
+	}
+	if err := sipText(s.AuthUsername); err != nil {
+		return fmt.Errorf("auth_username: %w", err)
+	}
+	if err := secret(s.Password); err != nil {
+		return fmt.Errorf("password: %w", err)
+	}
+	if err := sipText(s.DisplayName); err != nil {
+		return fmt.Errorf("display_name: %w", err)
+	}
+	return nil
+}
+
+// sipUser: Benutzerteil einer SIP-Adresse, nur Zeichen ohne Sonderbedeutung.
+func sipUser(s string) error {
+	if s == "" || len(s) > 100 {
+		return errors.New("fehlt oder ist zu lang")
+	}
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("-_.+~*#", r) {
+			return errors.New("nur Buchstaben, Ziffern und -_.+~*#")
+		}
+	}
+	return nil
+}
+
+// sipText: optionale Angabe, die in Anführungszeichen in SIP-Kopfzeilen
+// steht.
+func sipText(s string) error {
+	if s == "" {
+		return nil
+	}
+	if strings.ContainsAny(s, "\"\\<>") {
+		return errors.New(`ohne ", \, < und >`)
+	}
+	return text(s, 100)
 }

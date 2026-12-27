@@ -207,6 +207,43 @@ Konferenzen anmeldet.
 - Der Relay muss die Hosts von Meetling und dessen Anmeldung (SSO) erlauben
   (`allowed_hosts`).
 
+## SIP-Zugang (`GET /v1/config`, Schema `smc-config.v6`)
+
+Ergänzung (Telefon im Client). Version 6 ist Version 5 plus ein optionales
+Feld `sip`: der Zugang beim SIP-Anbieter für das Telefon.
+
+```json
+{
+  "version": 6,
+  "accounts": [],
+  "dav": [],
+  "sip": {
+    "server": "sip.example.org",
+    "port": 5060,
+    "domain": "example.org",
+    "username": "200",
+    "auth_username": "erika200",
+    "password": "…",
+    "display_name": "Erika Beispiel"
+  }
+}
+```
+
+- Pflicht: `server` (Name oder IPv4-Adresse), `username` (1–100 Zeichen
+  `A-Z a-z 0-9 - _ . + ~ * #`) und `password`.
+- Optional: `port` (UDP, ohne Angabe 5060), `domain` und `auth_username`
+  (nur, wenn sie abweichen), `display_name`. `auth_username` und
+  `display_name`: höchstens 100 Byte, ohne `"`, `\`, `<`, `>` und
+  Steuerzeichen.
+- `sip` darf allein stehen (ohne `accounts`, `dav` und `meetling`).
+- Der Client ersetzt einen selbst eingetragenen Zugang und behandelt den
+  gelieferten als schreibgeschützt. Fehlt das Feld beim nächsten Anwenden,
+  bleibt der Zugang erhalten und ist wieder bearbeitbar.
+- Anmeldung und Gespräche laufen über UDP direkt vom Client zum Anbieter,
+  nicht durch den Tunnel. `allowed_hosts` braucht dafür keinen Eintrag.
+- Version 1, 3 und 5 dürfen `sip` nicht enthalten. Clients, die Version 6
+  nicht kennen, lehnen die Config als Ganzes ab und ändern nichts.
+
 ## Remote-Wipe (`GET /v1/config`, Schema `smc-config.v2`)
 
 Ergänzung (Issue #20, Client Feature 40). Der Betreiber kann einen Client
@@ -226,8 +263,9 @@ anweisen, Konten zu löschen, nachdem er dessen Config entfernt hat.
   - `managed`: nur die über den Relay bereitgestellten Mail- und
     DAV-Konten (die der Client über `id` aus `smc-config.v1` kennt)
     samt ihrer Zugangsdaten und lokalen Daten löschen; bei vorgegebener
-    Meetling-Adresse auch die Vorgabe und die Anmeldung dort.
-  - `all`: alle Mail- und DAV-Konten (auch manuell eingerichtete) samt
+    Meetling-Adresse auch die Vorgabe und die Anmeldung dort, bei
+    geliefertem SIP-Zugang auch diesen.
+  - `all`: alle Mail- und DAV-Konten und den SIP-Zugang (auch manuell eingerichtete) samt
     Zugangsdaten im Schlüsselbund, das Relay-Token und den Tresor mit allen
     lokalen Daten löschen; der Client beginnt bei der Einrichtung.
 - Ohne oder mit falschem Token gibt es nie eine Wipe-Anweisung (`401`,
@@ -264,7 +302,8 @@ gegen den aktiven Betreiber; dieser ist voll vertrauenswürdig.
   info = "smc-config.v4 key")`, 32 Byte.
 - Chiffre: XChaCha20-Poly1305 mit `nonce`; zusätzliche Daten
   `smc-config.v4`. Klartext: eine Config nach `smc-config.v1` (bzw. `smc-config.v3`
-  mit Aliasen, `smc-config.v5` mit Meetling-Adresse).
+  mit Aliasen, `smc-config.v5` mit Meetling-Adresse, `smc-config.v6` mit
+  SIP-Zugang).
 - Unbekannte Felder, andere `version`/`alg`, falsche Längen oder ein
   Fehler beim Entschlüsseln: Der Client übernimmt nichts (sicherer
   Fehlerzustand).
