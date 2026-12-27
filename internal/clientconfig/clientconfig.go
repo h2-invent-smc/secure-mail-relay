@@ -31,6 +31,12 @@ const WipeVersion = 2
 // damit ältere Clients nie ein Feld erhalten, das sie ablehnen.
 const AliasVersion = 3
 
+// MeetlingVersion ist die Schema-Version mit vorgegebener Meetling-Adresse
+// (smc-config.v5): wie Version 3 plus optionales Feld "meetling". Ältere
+// Versionen dürfen es nicht enthalten, damit ältere Clients nie ein Feld
+// erhalten, das sie ablehnen.
+const MeetlingVersion = 5
+
 // maxAliases ist die Höchstzahl der Aliase je Account.
 const maxAliases = 20
 
@@ -114,6 +120,14 @@ type Config struct {
 	Version  int       `json:"version"`
 	Accounts []Account `json:"accounts"`
 	Dav      []Dav     `json:"dav"`
+	// Meetling: vorgegebene Installation (nur Version 5).
+	Meetling *Meetling `json:"meetling,omitempty"`
+}
+
+// Meetling gibt die Installation für Konferenzen vor. Der Client lässt dann
+// keine andere Adresse zu; anmelden muss sich der Nutzer selbst.
+type Meetling struct {
+	URL string `json:"url"`
 }
 
 // Parse liest und prüft eine Config. Unbekannte Felder sind ein Fehler.
@@ -172,11 +186,19 @@ func Load(path string) (*Config, []byte, error) {
 
 // Validate prüft alle Felder.
 func (c *Config) Validate() error {
-	if c.Version != Version && c.Version != AliasVersion {
-		return fmt.Errorf("version muss %d oder %d sein", Version, AliasVersion)
+	if c.Version != Version && c.Version != AliasVersion && c.Version != MeetlingVersion {
+		return fmt.Errorf("version muss %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion)
 	}
-	if len(c.Accounts) == 0 && len(c.Dav) == 0 {
-		return errors.New("weder accounts noch dav angegeben")
+	if c.Meetling != nil {
+		if c.Version != MeetlingVersion {
+			return fmt.Errorf("meetling: nur ab version %d", MeetlingVersion)
+		}
+		if err := meetlingURL(c.Meetling.URL); err != nil {
+			return fmt.Errorf("meetling.url: %w", err)
+		}
+	}
+	if len(c.Accounts) == 0 && len(c.Dav) == 0 && c.Meetling == nil {
+		return errors.New("weder accounts noch dav noch meetling angegeben")
 	}
 	if len(c.Accounts) > maxEntries || len(c.Dav) > maxEntries {
 		return fmt.Errorf("höchstens %d accounts und %d dav", maxEntries, maxEntries)
@@ -230,12 +252,12 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// aliases prüft die Aliase eines Accounts (nur in Version 3).
+// aliases prüft die Aliase eines Accounts (ab Version 3).
 func aliases(version int, a Account) error {
 	if a.Aliases == nil {
 		return nil
 	}
-	if version != AliasVersion {
+	if version != AliasVersion && version != MeetlingVersion {
 		return fmt.Errorf("nur ab version %d", AliasVersion)
 	}
 	if len(a.Aliases) > maxAliases {
@@ -360,4 +382,16 @@ func httpsURL(s string) error {
 		return errors.New("nur https:// ohne Zugangsdaten in der Adresse")
 	}
 	return hostname(u.Hostname())
+}
+
+// meetlingURL: wie httpsURL, zusätzlich ohne Abfrage; ein Unterpfad ist
+// erlaubt.
+func meetlingURL(s string) error {
+	if err := httpsURL(s); err != nil {
+		return err
+	}
+	if strings.ContainsAny(s, "?#\\ ") {
+		return errors.New("ohne Abfrage, Fragment und Leerzeichen")
+	}
+	return nil
 }
