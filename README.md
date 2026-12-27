@@ -138,6 +138,12 @@ Die Dateien enthalten Passwörter: Rechte `0600`, Eigentümer der
 Relay-Benutzer. Sie werden beim Start und bei jedem Abruf geprüft;
 Änderungen wirken ohne Neustart. Der Inhalt erscheint nie im Log.
 
+Meetling-Adresse vorgeben: `"version": 5` und
+`"meetling": {"url": "https://meet.example.org/"}`. Der Nutzer kann im Client
+dann keine andere Adresse eintragen. Erst verteilen, wenn die Clients
+Version 5 kennen; ältere lehnen die ganze Config ab. Die Hosts von Meetling
+und dessen Anmeldung (SSO) gehören in `allowed_hosts`.
+
 #### Verschlüsselt ablegen (empfohlen, `smc-config.v4`)
 
 Die Config wird mit einem Schlüssel verschlüsselt, der aus dem Token des

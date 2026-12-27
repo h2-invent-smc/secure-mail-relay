@@ -179,6 +179,34 @@ des Kontos, die der Client in der Absender-Auswahl anbietet.
 - Der Client übernimmt die Aliase verwalteter Konten schreibgeschützt und
   ersetzt sie bei jedem Anwenden (fehlende Aliase werden entfernt).
 
+## Meetling-Adresse (`GET /v1/config`, Schema `smc-config.v5`)
+
+Ergänzung (Client #201). Version 5 ist Version 3 plus ein optionales Feld
+`meetling`: die Meetling-Installation, bei der sich der Nutzer für
+Konferenzen anmeldet.
+
+```json
+{
+  "version": 5,
+  "accounts": [],
+  "dav": [],
+  "meetling": {"url": "https://meet.example.org/"}
+}
+```
+
+- `url`: `https://`, ohne Zugangsdaten, Abfrage und Fragment; Port und
+  Unterpfad sind erlaubt. `meetling` darf allein stehen (ohne `accounts` und
+  `dav`).
+- Der Client übernimmt die Adresse schreibgeschützt: Eine andere lässt er
+  nicht zu, eine bestehende Anmeldung bei einer anderen Installation entfernt
+  er vom Gerät. Fehlt das Feld beim nächsten Anwenden, ist die Adresse wieder
+  frei wählbar.
+- Die Config enthält kein Meetling-Token; der Nutzer meldet sich selbst an.
+- Version 1 und 3 dürfen `meetling` nicht enthalten. Clients, die Version 5
+  nicht kennen, lehnen die Config als Ganzes ab und ändern nichts.
+- Der Relay muss die Hosts von Meetling und dessen Anmeldung (SSO) erlauben
+  (`allowed_hosts`).
+
 ## Remote-Wipe (`GET /v1/config`, Schema `smc-config.v2`)
 
 Ergänzung (Issue #20, Client Feature 40). Der Betreiber kann einen Client
@@ -197,7 +225,8 @@ anweisen, Konten zu löschen, nachdem er dessen Config entfernt hat.
   `scope`:
   - `managed`: nur die über den Relay bereitgestellten Mail- und
     DAV-Konten (die der Client über `id` aus `smc-config.v1` kennt)
-    samt ihrer Zugangsdaten und lokalen Daten löschen.
+    samt ihrer Zugangsdaten und lokalen Daten löschen; bei vorgegebener
+    Meetling-Adresse auch die Vorgabe und die Anmeldung dort.
   - `all`: alle Mail- und DAV-Konten (auch manuell eingerichtete) samt
     Zugangsdaten im Schlüsselbund, das Relay-Token und den Tresor mit allen
     lokalen Daten löschen; der Client beginnt bei der Einrichtung.
@@ -235,7 +264,7 @@ gegen den aktiven Betreiber; dieser ist voll vertrauenswürdig.
   info = "smc-config.v4 key")`, 32 Byte.
 - Chiffre: XChaCha20-Poly1305 mit `nonce`; zusätzliche Daten
   `smc-config.v4`. Klartext: eine Config nach `smc-config.v1` (bzw. `smc-config.v3`
-  mit Aliasen, sobald der Relay sie unterstützt).
+  mit Aliasen, `smc-config.v5` mit Meetling-Adresse).
 - Unbekannte Felder, andere `version`/`alg`, falsche Längen oder ein
   Fehler beim Entschlüsseln: Der Client übernimmt nichts (sicherer
   Fehlerzustand).
