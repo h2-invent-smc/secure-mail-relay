@@ -42,6 +42,11 @@ const MeetlingVersion = 5
 // Versionen dürfen es nicht enthalten.
 const SIPVersion = 6
 
+// SIPTransportVersion ist die Schema-Version mit Verbindungsart und
+// Verschlüsselung des Telefons (smc-config.v7): wie Version 6 plus optionale
+// Felder "transport" und "srtp" in "sip". Version 6 darf sie nicht enthalten.
+const SIPTransportVersion = 7
+
 // maxAliases ist die Höchstzahl der Aliase je Account.
 const maxAliases = 20
 
@@ -131,12 +136,16 @@ type Config struct {
 	SIP *SIP `json:"sip,omitempty"`
 }
 
-// SIP ist der Zugang beim SIP-Anbieter. Der Client telefoniert direkt über
-// UDP mit ihm, nicht durch den Relay.
+// SIP ist der Zugang beim SIP-Anbieter. Der Client telefoniert direkt mit
+// ihm, nicht durch den Relay.
 type SIP struct {
 	Server string `json:"server"`
-	// Port: nil bedeutet 5060.
+	// Port: nil bedeutet 5060, bei TLS 5061.
 	Port *int `json:"port,omitempty"`
+	// Transport: "udp", "tcp" oder "tls" (ab Version 7); nil bedeutet UDP.
+	Transport *string `json:"transport,omitempty"`
+	// SRTP: nur verschlüsselte Gespräche (ab Version 7, nur mit TLS).
+	SRTP *bool `json:"srtp,omitempty"`
 	// Domain: nur, wenn sie vom Server abweicht.
 	Domain   string `json:"domain,omitempty"`
 	Username string `json:"username"`
@@ -209,9 +218,9 @@ func Load(path string) (*Config, []byte, error) {
 // Validate prüft alle Felder.
 func (c *Config) Validate() error {
 	switch c.Version {
-	case Version, AliasVersion, MeetlingVersion, SIPVersion:
+	case Version, AliasVersion, MeetlingVersion, SIPVersion, SIPTransportVersion:
 	default:
-		return fmt.Errorf("version muss %d, %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion, SIPVersion)
+		return fmt.Errorf("version muss %d, %d, %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion, SIPVersion, SIPTransportVersion)
 	}
 	if c.Meetling != nil {
 		if c.Version < MeetlingVersion {
@@ -224,6 +233,9 @@ func (c *Config) Validate() error {
 	if c.SIP != nil {
 		if c.Version < SIPVersion {
 			return fmt.Errorf("sip: nur ab version %d", SIPVersion)
+		}
+		if c.Version < SIPTransportVersion && (c.SIP.Transport != nil || c.SIP.SRTP != nil) {
+			return fmt.Errorf("sip.transport und sip.srtp: nur ab version %d", SIPTransportVersion)
 		}
 		if err := sip(c.SIP); err != nil {
 			return fmt.Errorf("sip.%w", err)
@@ -438,6 +450,21 @@ func sip(s *SIP) error {
 	}
 	if s.Port != nil && (*s.Port < 1 || *s.Port > 65535) {
 		return errors.New("port: ungültiger port")
+	}
+	tls := false
+	if s.Transport != nil {
+		switch *s.Transport {
+		case "udp", "tcp":
+		case "tls":
+			tls = true
+		default:
+			return errors.New(`transport: nur "udp", "tcp" oder "tls"`)
+		}
+	}
+	// Der Schlüssel für SRTP geht über die SIP-Verbindung: ohne TLS wäre er
+	// mitlesbar.
+	if s.SRTP != nil && *s.SRTP && !tls {
+		return errors.New(`srtp: nur mit transport "tls"`)
 	}
 	if s.Domain != "" {
 		if err := hostname(s.Domain); err != nil {
