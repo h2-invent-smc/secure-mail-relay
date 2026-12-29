@@ -261,12 +261,12 @@ Ergänzung. Version 7 ist Version 6 plus zwei optionale Felder in `sip`:
 }
 ```
 
-- `transport`: `"udp"` (Standard), `"tcp"` oder `"tls"`. Ohne `port` gilt
-  5060, bei `"tls"` 5061. Bei `"tls"` prüft der Client Zertifikat und
+- `transport`: `"tls"` (Standard), `"tcp"` oder `"udp"`. Ohne `port` gilt
+  5061, bei `"tcp"` und `"udp"` 5060. Version 6 bedeutet immer UDP. Bei `"tls"` prüft der Client Zertifikat und
   Servernamen (`server`) immer; das ist nicht abschaltbar.
 - `srtp`: `true` lässt nur verschlüsselte Gespräche zu (SRTP nach RFC 3711,
   `AES_CM_128_HMAC_SHA1_80`, Schlüssel im SDP nach RFC 4568). Nur mit
-  `"transport": "tls"`, sonst ist die Config ungültig: Der Schlüssel geht
+  TLS, sonst ist die Config ungültig: Der Schlüssel geht
   über die SIP-Verbindung. Ohne Angabe `false`.
 - Der Client weicht nie auf eine andere Verbindungsart oder auf
   unverschlüsselten Ton aus.

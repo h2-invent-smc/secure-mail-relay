@@ -33,7 +33,7 @@ func TestSIPGueltig(t *testing.T) {
 	if out, _ := json.Marshal(c); strings.Contains(string(out), "sip") {
 		t.Fatalf("v5 enthält sip: %s", out)
 	}
-	// Ohne Port bleibt er weg; der Client nimmt 5060.
+	// Ohne Port bleibt er weg; der Client nimmt den Standard.
 	c, _ = Parse([]byte(mitSIP(6, sipGut)))
 	if out, _ := json.Marshal(c.SIP); string(out) != sipGut {
 		t.Fatalf("Ausgabe: %s", out)
@@ -86,6 +86,7 @@ func TestSIPVerbindung(t *testing.T) {
 		`"transport":"udp",`,
 		`"transport":"tcp","srtp":false,`,
 		`"transport":"tls",`,
+		`"srtp":true,`,
 		`"transport":"tls","srtp":true,"port":5061,`,
 	} {
 		c, err := Parse([]byte(mit(felder)))
@@ -103,7 +104,6 @@ func TestSIPVerbindung(t *testing.T) {
 		}
 	}
 	for _, felder := range []string{
-		`"srtp":true,`,
 		`"transport":"udp","srtp":true,`,
 		`"transport":"tcp","srtp":true,`,
 		`"transport":"TLS",`,

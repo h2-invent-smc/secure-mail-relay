@@ -140,9 +140,10 @@ type Config struct {
 // ihm, nicht durch den Relay.
 type SIP struct {
 	Server string `json:"server"`
-	// Port: nil bedeutet 5060, bei TLS 5061.
+	// Port: nil bedeutet 5061, ohne TLS 5060.
 	Port *int `json:"port,omitempty"`
-	// Transport: "udp", "tcp" oder "tls" (ab Version 7); nil bedeutet UDP.
+	// Transport: "udp", "tcp" oder "tls" (ab Version 7); nil bedeutet
+	// TLS, vor Version 7 UDP.
 	Transport *string `json:"transport,omitempty"`
 	// SRTP: nur verschlüsselte Gespräche (ab Version 7, nur mit TLS).
 	SRTP *bool `json:"srtp,omitempty"`
@@ -237,7 +238,7 @@ func (c *Config) Validate() error {
 		if c.Version < SIPTransportVersion && (c.SIP.Transport != nil || c.SIP.SRTP != nil) {
 			return fmt.Errorf("sip.transport und sip.srtp: nur ab version %d", SIPTransportVersion)
 		}
-		if err := sip(c.SIP); err != nil {
+		if err := sip(c.SIP, c.Version); err != nil {
 			return fmt.Errorf("sip.%w", err)
 		}
 	}
@@ -441,7 +442,7 @@ func meetlingURL(s string) error {
 }
 
 // sip prüft den Zugang nach denselben Regeln wie der Client.
-func sip(s *SIP) error {
+func sip(s *SIP, version int) error {
 	if err := hostname(s.Server); err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -451,12 +452,12 @@ func sip(s *SIP) error {
 	if s.Port != nil && (*s.Port < 1 || *s.Port > 65535) {
 		return errors.New("port: ungültiger port")
 	}
-	tls := false
+	tls := version >= SIPTransportVersion
 	if s.Transport != nil {
 		switch *s.Transport {
 		case "udp", "tcp":
+			tls = false
 		case "tls":
-			tls = true
 		default:
 			return errors.New(`transport: nur "udp", "tcp" oder "tls"`)
 		}
