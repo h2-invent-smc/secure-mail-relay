@@ -147,8 +147,14 @@ und dessen Anmeldung (SSO) gehören in `allowed_hosts`.
 SIP-Zugang für das Telefon vorgeben: `"version": 6` und
 `"sip": {"server": "sip.example.org", "username": "200", "password": "…"}`
 (alle Felder in `PROTOCOL.md`). Der Nutzer kann ihn im Client nicht ändern.
-Das Telefon verbindet sich über UDP direkt mit dem Anbieter, nicht durch den
-Relay. Auch hier gilt: erst verteilen, wenn die Clients Version 6 kennen.
+Das Telefon verbindet sich direkt mit dem Anbieter, nicht durch den Relay.
+Auch hier gilt: erst verteilen, wenn die Clients Version 6 kennen.
+
+Verbindung verschlüsseln: Mit `"version": 7` gilt TLS (Port 5061). In `sip`
+schaltet `"srtp": true` zusätzlich verschlüsselte Gespräche ein; manche
+Anbieter verlangen das mit TLS. `"transport": "tcp"` oder `"udp"` wählt eine
+Verbindung ohne TLS, dann geht auch SRTP nicht. Erst verteilen, wenn die
+Clients Version 7 kennen.
 
 #### Verschlüsselt ablegen (empfohlen, `smc-config.v4`)
 

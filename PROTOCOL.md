@@ -244,6 +244,37 @@ Feld `sip`: der Zugang beim SIP-Anbieter für das Telefon.
 - Version 1, 3 und 5 dürfen `sip` nicht enthalten. Clients, die Version 6
   nicht kennen, lehnen die Config als Ganzes ab und ändern nichts.
 
+## Verbindungsart des Telefons (`GET /v1/config`, Schema `smc-config.v7`)
+
+Ergänzung. Version 7 ist Version 6 plus zwei optionale Felder in `sip`:
+
+```json
+{
+  "version": 7,
+  "sip": {
+    "server": "sip.example.org",
+    "transport": "tls",
+    "srtp": true,
+    "username": "200",
+    "password": "…"
+  }
+}
+```
+
+- `transport`: `"tls"` (Standard), `"tcp"` oder `"udp"`. Ohne `port` gilt
+  5061, bei `"tcp"` und `"udp"` 5060. Version 6 bedeutet immer UDP. Bei `"tls"` prüft der Client Zertifikat und
+  Servernamen (`server`) immer; das ist nicht abschaltbar.
+- `srtp`: `true` lässt nur verschlüsselte Gespräche zu (SRTP nach RFC 3711,
+  `AES_CM_128_HMAC_SHA1_80`, Schlüssel im SDP nach RFC 4568). Nur mit
+  TLS, sonst ist die Config ungültig: Der Schlüssel geht
+  über die SIP-Verbindung. Ohne Angabe `false`.
+- Der Client weicht nie auf eine andere Verbindungsart oder auf
+  unverschlüsselten Ton aus.
+- Beide gehen weiterhin direkt vom Client zum Anbieter. Verschlüsselt ist
+  der Weg bis zum Anbieter, nicht bis zur Gegenstelle.
+- Version 6 darf die Felder nicht enthalten. Clients, die Version 7 nicht
+  kennen, lehnen die Config als Ganzes ab und ändern nichts.
+
 ## Remote-Wipe (`GET /v1/config`, Schema `smc-config.v2`)
 
 Ergänzung (Issue #20, Client Feature 40). Der Betreiber kann einen Client
@@ -303,7 +334,7 @@ gegen den aktiven Betreiber; dieser ist voll vertrauenswürdig.
 - Chiffre: XChaCha20-Poly1305 mit `nonce`; zusätzliche Daten
   `smc-config.v4`. Klartext: eine Config nach `smc-config.v1` (bzw. `smc-config.v3`
   mit Aliasen, `smc-config.v5` mit Meetling-Adresse, `smc-config.v6` mit
-  SIP-Zugang).
+  SIP-Zugang, `smc-config.v7` mit dessen Verbindungsart).
 - Unbekannte Felder, andere `version`/`alg`, falsche Längen oder ein
   Fehler beim Entschlüsseln: Der Client übernimmt nichts (sicherer
   Fehlerzustand).

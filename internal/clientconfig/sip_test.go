@@ -2,6 +2,7 @@ package clientconfig
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,7 @@ func TestSIPGueltig(t *testing.T) {
 	if out, _ := json.Marshal(c); strings.Contains(string(out), "sip") {
 		t.Fatalf("v5 enthält sip: %s", out)
 	}
-	// Ohne Port bleibt er weg; der Client nimmt 5060.
+	// Ohne Port bleibt er weg; der Client nimmt den Standard.
 	c, _ = Parse([]byte(mitSIP(6, sipGut)))
 	if out, _ := json.Marshal(c.SIP); string(out) != sipGut {
 		t.Fatalf("Ausgabe: %s", out)
@@ -45,7 +46,7 @@ func TestSIPUngueltig(t *testing.T) {
 		"in Version 1":         mitSIP(1, sipGut),
 		"in Version 3":         mitSIP(3, sipGut),
 		"in Version 5":         mitSIP(5, sipGut),
-		"in Version 7":         mitSIP(7, sipGut),
+		"in Version 8":         mitSIP(8, sipGut),
 		"nichts angegeben":     `{"version":6}`,
 		"leer":                 mitSIP(6, `{}`),
 		"ohne Passwort":        ersetzt(`"p"`, `""`),
@@ -60,6 +61,8 @@ func TestSIPUngueltig(t *testing.T) {
 		"Domain ungültig":      ersetzt(`"username"`, `"domain":"a b","username"`),
 		"Name mit Zeichen":     ersetzt(`"username"`, `"display_name":"a\"b","username"`),
 		"Anmeldename":          ersetzt(`"username"`, `"auth_username":"a\nb","username"`),
+		"transport in v6":      ersetzt(`"username"`, `"transport":"tls","username"`),
+		"srtp in v6":           ersetzt(`"username"`, `"srtp":false,"username"`),
 		"unbekanntes Feld":     ersetzt(`"username"`, `"proxy":"x","username"`),
 	} {
 		_, err := Parse([]byte(doc))
@@ -71,5 +74,46 @@ func TestSIPUngueltig(t *testing.T) {
 	_, err := Parse([]byte(mitSIP(6, `{"server":"sip.example.org","username":"200","password":"geheim\n"}`)))
 	if err == nil || strings.Contains(err.Error(), "geheim") || !strings.Contains(err.Error(), "sip.password") {
 		t.Fatalf("Fehlertext: %v", err)
+	}
+}
+
+func TestSIPVerbindung(t *testing.T) {
+	mit := func(felder string) string {
+		return mitSIP(7, strings.Replace(sipGut, `"username"`, felder+`"username"`, 1))
+	}
+	for _, felder := range []string{
+		"",
+		`"transport":"udp",`,
+		`"transport":"tcp","srtp":false,`,
+		`"transport":"tls",`,
+		`"srtp":true,`,
+		`"transport":"tls","srtp":true,"port":5061,`,
+	} {
+		c, err := Parse([]byte(mit(felder)))
+		if err != nil {
+			t.Errorf("%s: %v", felder, err)
+			continue
+		}
+		// Die Angaben kommen unverändert beim Client an.
+		out, _ := json.Marshal(c.SIP)
+		var ist, soll map[string]any
+		_ = json.Unmarshal(out, &ist)
+		_ = json.Unmarshal([]byte(strings.Replace(sipGut, `"username"`, felder+`"username"`, 1)), &soll)
+		if !reflect.DeepEqual(ist, soll) {
+			t.Errorf("%s: Ausgabe %s", felder, out)
+		}
+	}
+	for _, felder := range []string{
+		`"transport":"udp","srtp":true,`,
+		`"transport":"tcp","srtp":true,`,
+		`"transport":"TLS",`,
+		`"transport":"",`,
+		`"transport":"ws",`,
+		`"transport":"tls","srtp":"ja",`,
+		`"transport":"tls","verify":false,`,
+	} {
+		if _, err := Parse([]byte(mit(felder))); err == nil {
+			t.Errorf("%s: angenommen", felder)
+		}
 	}
 }
