@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -46,6 +47,14 @@ const SIPVersion = 6
 // Verschlüsselung des Telefons (smc-config.v7): wie Version 6 plus optionale
 // Felder "transport" und "srtp" in "sip". Version 6 darf sie nicht enthalten.
 const SIPTransportVersion = 7
+
+// SwitchVersion ist die Schema-Version mit Schaltern für Telefon und Chat
+// (smc-config.v8): wie Version 7 plus optionale Felder "phone" und "chat".
+// Ältere Versionen dürfen sie nicht enthalten.
+const SwitchVersion = 8
+
+// maxURL ist die Höchstlänge der Homeserver-Adresse.
+const maxURL = 500
 
 // maxAliases ist die Höchstzahl der Aliase je Account.
 const maxAliases = 20
@@ -134,6 +143,24 @@ type Config struct {
 	Meetling *Meetling `json:"meetling,omitempty"`
 	// SIP: Zugang für das Telefon (ab Version 6).
 	SIP *SIP `json:"sip,omitempty"`
+	// Phone: Telefon ein- oder ausblenden (ab Version 8).
+	Phone *Phone `json:"phone,omitempty"`
+	// Chat: Matrix-Chat vorgeben (ab Version 8).
+	Chat *Chat `json:"chat,omitempty"`
+}
+
+// Phone gibt vor, ob der Client das Telefon anzeigt.
+type Phone struct {
+	// Enabled ist Pflicht; nil heißt: nicht angegeben.
+	Enabled *bool `json:"enabled"`
+}
+
+// Chat gibt vor, ob der Client den Matrix-Chat anzeigt, und wahlweise den
+// Homeserver. Anmelden muss sich der Nutzer selbst.
+type Chat struct {
+	// Enabled ist Pflicht; nil heißt: nicht angegeben.
+	Enabled    *bool   `json:"enabled"`
+	Homeserver *string `json:"homeserver,omitempty"`
 }
 
 // SIP ist der Zugang beim SIP-Anbieter. Der Client telefoniert direkt mit
@@ -219,9 +246,9 @@ func Load(path string) (*Config, []byte, error) {
 // Validate prüft alle Felder.
 func (c *Config) Validate() error {
 	switch c.Version {
-	case Version, AliasVersion, MeetlingVersion, SIPVersion, SIPTransportVersion:
+	case Version, AliasVersion, MeetlingVersion, SIPVersion, SIPTransportVersion, SwitchVersion:
 	default:
-		return fmt.Errorf("version muss %d, %d, %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion, SIPVersion, SIPTransportVersion)
+		return fmt.Errorf("version muss %d, %d, %d, %d, %d oder %d sein", Version, AliasVersion, MeetlingVersion, SIPVersion, SIPTransportVersion, SwitchVersion)
 	}
 	if c.Meetling != nil {
 		if c.Version < MeetlingVersion {
@@ -242,8 +269,11 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("sip.%w", err)
 		}
 	}
-	if len(c.Accounts) == 0 && len(c.Dav) == 0 && c.Meetling == nil && c.SIP == nil {
-		return errors.New("weder accounts noch dav noch meetling noch sip angegeben")
+	if err := switches(c); err != nil {
+		return err
+	}
+	if len(c.Accounts) == 0 && len(c.Dav) == 0 && c.Meetling == nil && c.SIP == nil && c.Phone == nil && c.Chat == nil {
+		return errors.New("weder accounts noch dav noch meetling, sip, phone oder chat angegeben")
 	}
 	if len(c.Accounts) > maxEntries || len(c.Dav) > maxEntries {
 		return fmt.Errorf("höchstens %d accounts und %d dav", maxEntries, maxEntries)
@@ -437,6 +467,48 @@ func meetlingURL(s string) error {
 	}
 	if strings.ContainsAny(s, "?#\\ ") {
 		return errors.New("ohne Abfrage, Fragment und Leerzeichen")
+	}
+	return nil
+}
+
+// switches prüft die Vorgaben für Telefon und Chat.
+func switches(c *Config) error {
+	if (c.Phone != nil || c.Chat != nil) && c.Version < SwitchVersion {
+		return fmt.Errorf("phone und chat: nur ab version %d", SwitchVersion)
+	}
+	if c.Phone != nil && c.Phone.Enabled == nil {
+		return errors.New("phone.enabled: fehlt")
+	}
+	if c.Chat == nil {
+		return nil
+	}
+	if c.Chat.Enabled == nil {
+		return errors.New("chat.enabled: fehlt")
+	}
+	if c.Chat.Homeserver != nil {
+		if err := homeserverURL(*c.Chat.Homeserver); err != nil {
+			return fmt.Errorf("chat.homeserver: %w", err)
+		}
+	}
+	return nil
+}
+
+// homeserverURL: https mit Host und wahlweise Port, ohne Pfad und Abfrage.
+func homeserverURL(s string) error {
+	if len(s) > maxURL || !strings.HasPrefix(s, "https://") {
+		return errors.New("nur eine https://-Adresse")
+	}
+	if err := meetlingURL(s); err != nil {
+		return err
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Path != "" && u.Path != "/") {
+		return errors.New("ohne Pfad")
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return errors.New("ungültiger port")
+		}
 	}
 	return nil
 }

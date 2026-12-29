@@ -156,6 +156,12 @@ Anbieter verlangen das mit TLS. `"transport": "tcp"` oder `"udp"` wählt eine
 Verbindung ohne TLS, dann geht auch SRTP nicht. Erst verteilen, wenn die
 Clients Version 7 kennen.
 
+Telefon und Chat ein- oder ausblenden: `"version": 8` und
+`"phone": {"enabled": false}` bzw. `"chat": {"enabled": true, "homeserver":
+"https://matrix.example.org"}`. Der Nutzer kann die Schalter dann nicht
+ändern. Der Chat kommt mit Client 0.2.0 und geht direkt zum Homeserver, nicht
+durch den Relay. Erst verteilen, wenn die Clients Version 8 kennen.
+
 #### Verschlüsselt ablegen (empfohlen, `smc-config.v4`)
 
 Die Config wird mit einem Schlüssel verschlüsselt, der aus dem Token des

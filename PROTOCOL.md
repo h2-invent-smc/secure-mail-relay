@@ -275,6 +275,30 @@ Ergänzung. Version 7 ist Version 6 plus zwei optionale Felder in `sip`:
 - Version 6 darf die Felder nicht enthalten. Clients, die Version 7 nicht
   kennen, lehnen die Config als Ganzes ab und ändern nichts.
 
+## Schalter für Telefon und Chat (`GET /v1/config`, Schema `smc-config.v8`)
+
+Ergänzung. Version 8 ist Version 7 plus zwei optionale Felder:
+
+```json
+{
+  "version": 8,
+  "phone": { "enabled": false },
+  "chat": { "enabled": true, "homeserver": "https://matrix.example.org" }
+}
+```
+
+- `phone.enabled` (Pflicht in `phone`): `false` blendet das Telefon aus; der
+  Client meldet sich dann nicht beim SIP-Anbieter an. Unabhängig von `sip`.
+- `chat.enabled` (Pflicht in `chat`): schaltet den Matrix-Chat ein oder aus.
+- `chat.homeserver`: optional, nur `https://`, wahlweise mit Port, ohne
+  Zugangsdaten, Pfad und Abfrage. Der Chat geht direkt zum Homeserver, nicht
+  durch den Relay; anmelden muss sich der Nutzer selbst.
+- Vorgegebene Schalter kann der Nutzer nicht ändern. Fehlt ein Feld beim
+  nächsten Anwenden, bleibt der Schalter, wie er ist, und ist wieder frei;
+  ebenso nach einem Remote-Wipe `managed`.
+- Ältere Versionen dürfen die Felder nicht enthalten. Clients, die Version 8
+  nicht kennen, lehnen die Config als Ganzes ab und ändern nichts.
+
 ## Remote-Wipe (`GET /v1/config`, Schema `smc-config.v2`)
 
 Ergänzung (Issue #20, Client Feature 40). Der Betreiber kann einen Client
@@ -334,7 +358,8 @@ gegen den aktiven Betreiber; dieser ist voll vertrauenswürdig.
 - Chiffre: XChaCha20-Poly1305 mit `nonce`; zusätzliche Daten
   `smc-config.v4`. Klartext: eine Config nach `smc-config.v1` (bzw. `smc-config.v3`
   mit Aliasen, `smc-config.v5` mit Meetling-Adresse, `smc-config.v6` mit
-  SIP-Zugang, `smc-config.v7` mit dessen Verbindungsart).
+  SIP-Zugang, `smc-config.v7` mit dessen Verbindungsart, `smc-config.v8` mit Schaltern
+  für Telefon und Chat).
 - Unbekannte Felder, andere `version`/`alg`, falsche Längen oder ein
   Fehler beim Entschlüsseln: Der Client übernimmt nichts (sicherer
   Fehlerzustand).
