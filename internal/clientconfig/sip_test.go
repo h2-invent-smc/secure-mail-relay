@@ -46,7 +46,7 @@ func TestSIPUngueltig(t *testing.T) {
 		"in Version 1":         mitSIP(1, sipGut),
 		"in Version 3":         mitSIP(3, sipGut),
 		"in Version 5":         mitSIP(5, sipGut),
-		"in Version 8":         mitSIP(8, sipGut),
+		"in Version 9":         mitSIP(9, sipGut),
 		"nichts angegeben":     `{"version":6}`,
 		"leer":                 mitSIP(6, `{}`),
 		"ohne Passwort":        ersetzt(`"p"`, `""`),
